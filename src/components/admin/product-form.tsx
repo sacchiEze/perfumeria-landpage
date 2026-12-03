@@ -851,7 +851,9 @@ export function ProductForm({
               <CardContent>
                 <ImageManager
                   productoId={product.id}
-                  productLabel={`${product.marca} ${product.nombre}`}
+                  productLabel={`${marca || product.marca} ${nombre || product.nombre}`.trim()}
+                  marca={marca || product.marca}
+                  nombre={nombre || product.nombre}
                   initialImages={savedImages}
                   onImagesChanged={setSavedImages}
                 />

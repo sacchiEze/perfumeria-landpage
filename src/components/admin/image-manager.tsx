@@ -1,19 +1,27 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import {
   ArrowLeft,
   ArrowRight,
-  CheckCircle2,
+  Crop,
   ImagePlus,
+  Link2,
   Loader2,
+  Search,
   Star,
   Trash2,
   UploadCloud,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import {
+  ModalEditorImagenPerfume,
+  formatearTamanoBytes,
+  type ModoEditorImagen,
+  type OptimizedImagePayload,
+} from "@/components/admin/image-editor-modal";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -31,6 +39,7 @@ import {
   deleteProductImageAction,
   registerProductImageAction,
   reorderProductImagesAction,
+  replaceProductImageAction,
   setCoverImageAction,
 } from "@/lib/actions/admin/image-actions";
 import { compressToWebP, type CompressedWebPResult } from "@/lib/image-compression";
@@ -38,20 +47,14 @@ import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import type { ProductImage } from "@/types/domain";
 
+const ACCEPT_IMAGES =
+  "image/*,.webp,.png,.jpg,.jpeg,.avif,.gif,.bmp,.svg,.tif,.tiff,.heic,.heif,.ico,.jfif";
+
 export interface QueuedPhotoItem {
   id: string;
   previewUrl: string;
   originalName: string;
   compressed: CompressedWebPResult;
-}
-
-interface UploadQueueStatus {
-  id: string;
-  filename: string;
-  stage: "compressing" | "uploading" | "registering" | "done" | "error";
-  progress: number;
-  sizeKb?: number;
-  error?: string;
 }
 
 export async function uploadSingleCompressedImage(params: {
@@ -65,7 +68,7 @@ export async function uploadSingleCompressedImage(params: {
 
   const supabase = createClient();
   const randomPart = Math.random().toString(36).slice(2, 8);
-  const storagePath = `productos/${params.productoId}/${Date.now()}-${randomPart}.webp`;
+  const storagePath = `productos/${params.productoId}/perfume-${params.productoId}-${Date.now()}-${randomPart}.webp`;
 
   const { error: uploadError } = await supabase.storage
     .from("perfumes")
@@ -103,9 +106,73 @@ export async function uploadSingleCompressedImage(params: {
   return { ok: true, image: registered.image };
 }
 
+async function uploadOptimizedBlobToStorage(params: {
+  productoId: string;
+  blob: Blob;
+}): Promise<
+  | { ok: true; storagePath: string; publicUrl: string }
+  | { ok: false; error: string }
+> {
+  if (!isSupabaseConfigured()) {
+    return { ok: false, error: "Supabase no está configurado en el cliente." };
+  }
+
+  if (params.blob.size > 10 * 1024 * 1024) {
+    return { ok: false, error: "La imagen excede el límite máximo permitido." };
+  }
+
+  const supabase = createClient();
+  const randomPart = Math.random().toString(36).slice(2, 8);
+  const storagePath = `productos/${params.productoId}/perfume-${params.productoId}-${Date.now()}-${randomPart}.webp`;
+
+  const { error: uploadError } = await supabase.storage
+    .from("perfumes")
+    .upload(storagePath, params.blob, {
+      contentType: "image/webp",
+      cacheControl: "31536000",
+      upsert: false,
+    });
+
+  if (uploadError) {
+    return {
+      ok: false,
+      error: `Error subiendo imagen a Storage: ${uploadError.message}`,
+    };
+  }
+
+  const {
+    data: { publicUrl },
+  } = supabase.storage.from("perfumes").getPublicUrl(storagePath);
+
+  return { ok: true, storagePath, publicUrl };
+}
+
+interface EditorModalState {
+  open: boolean;
+  mode: ModoEditorImagen;
+  /** Cuando editamos una foto existente de la galería para reemplazarla in-place */
+  editingImageId: string | null;
+  /** URL inicial (ej. foto existente o resultado de búsqueda automática) */
+  initialImageUrl: string | null;
+  /** Cola de archivos seleccionados o arrastrados */
+  fileQueue: File[];
+  queueIndex: number;
+}
+
+const INITIAL_EDITOR_STATE: EditorModalState = {
+  open: false,
+  mode: "upload",
+  editingImageId: null,
+  initialImageUrl: null,
+  fileQueue: [],
+  queueIndex: 0,
+};
+
 interface ImageManagerProps {
   productoId: string;
   productLabel: string;
+  marca?: string;
+  nombre?: string;
   initialImages: ProductImage[];
   onImagesChanged?: (images: ProductImage[]) => void;
 }
@@ -113,103 +180,246 @@ interface ImageManagerProps {
 export function ImageManager({
   productoId,
   productLabel,
+  marca,
+  nombre,
   initialImages,
   onImagesChanged,
 }: ImageManagerProps) {
   const [images, setImages] = useState<ProductImage[]>(initialImages);
-  const [queue, setQueue] = useState<UploadQueueStatus[]>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [isAutoSearching, setIsAutoSearching] = useState(false);
+  const [editor, setEditor] = useState<EditorModalState>(INITIAL_EDITOR_STATE);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  function syncImages(next: ProductImage[]) {
-    setImages(next);
-    onImagesChanged?.(next);
-  }
+  const syncImages = useCallback(
+    (next: ProductImage[]) => {
+      setImages(next);
+      onImagesChanged?.(next);
+    },
+    [onImagesChanged],
+  );
 
-  async function processFiles(fileList: FileList | File[]) {
-    const files = Array.from(fileList);
-    if (files.length === 0) return;
+  const openEditorWithFiles = useCallback((fileList: FileList | File[]) => {
+    const validFiles = Array.from(fileList).filter(
+      (f) =>
+        f.type.startsWith("image/") ||
+        /\.(webp|png|jpe?g|avif|gif|bmp|svg|tiff?|heic|heif|ico|jfif)$/i.test(
+          f.name,
+        ),
+    );
 
-    for (const file of files) {
-      const itemId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-
-      setQueue((prev) => [
-        ...prev,
-        {
-          id: itemId,
-          filename: file.name,
-          stage: "compressing",
-          progress: 10,
-        },
-      ]);
-
-      try {
-        const compressed = await compressToWebP(file, (pct) => {
-          setQueue((prev) =>
-            prev.map((q) =>
-              q.id === itemId
-                ? { ...q, progress: Math.max(10, Math.min(65, Math.round(pct * 0.65))) }
-                : q,
-            ),
-          );
-        });
-
-        setQueue((prev) =>
-          prev.map((q) =>
-            q.id === itemId
-              ? {
-                  ...q,
-                  stage: "uploading",
-                  progress: 75,
-                  sizeKb: Math.round(compressed.sizeBytes / 1024),
-                }
-              : q,
-          ),
-        );
-
-        const res = await uploadSingleCompressedImage({
-          productoId,
-          compressed,
-          altText: productLabel,
-        });
-
-        if (!res.ok) {
-          throw new Error(res.error);
-        }
-
-        setQueue((prev) =>
-          prev.map((q) =>
-            q.id === itemId ? { ...q, stage: "done", progress: 100 } : q,
-          ),
-        );
-
-        setImages((prev) => {
-          const next = [...prev, res.image].sort((a, b) => {
-            if (a.es_portada !== b.es_portada) return a.es_portada ? -1 : 1;
-            return a.orden - b.orden;
-          });
-          onImagesChanged?.(next);
-          return next;
-        });
-
-        toast.success(
-          `Foto subida (${Math.round(compressed.sizeBytes / 1024)} KB WebP)`,
-        );
-      } catch (err) {
-        const msg =
-          err instanceof Error ? err.message : "No se pudo procesar la imagen.";
-        setQueue((prev) =>
-          prev.map((q) =>
-            q.id === itemId ? { ...q, stage: "error", progress: 100, error: msg } : q,
-          ),
-        );
-        toast.error(msg);
-      }
+    if (validFiles.length === 0) {
+      toast.error("Seleccioná al menos un archivo de imagen válido.");
+      return;
     }
+
+    setEditor({
+      open: true,
+      mode: "upload",
+      editingImageId: null,
+      initialImageUrl: null,
+      fileQueue: validFiles,
+      queueIndex: 0,
+    });
 
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
+    }
+  }, []);
+
+  // Pegado directo Ctrl+V estando en la pestaña Fotos (cuando el modal está cerrado)
+  useEffect(() => {
+    if (editor.open) return;
+
+    function handleWindowPaste(e: ClipboardEvent) {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      const items = e.clipboardData?.items;
+      if (!items) return;
+
+      for (const item of Array.from(items)) {
+        if (item.type.startsWith("image/")) {
+          const file = item.getAsFile();
+          if (file) {
+            e.preventDefault();
+            openEditorWithFiles([file]);
+            return;
+          }
+        }
+      }
+    }
+
+    window.addEventListener("paste", handleWindowPaste);
+    return () => window.removeEventListener("paste", handleWindowPaste);
+  }, [editor.open, openEditorWithFiles]);
+
+  function openEditorForUrl() {
+    setEditor({
+      open: true,
+      mode: "url",
+      editingImageId: null,
+      initialImageUrl: null,
+      fileQueue: [],
+      queueIndex: 0,
+    });
+  }
+
+  function openEditorForExistingImage(img: ProductImage) {
+    setEditor({
+      open: true,
+      mode: "upload",
+      editingImageId: img.id,
+      initialImageUrl: img.public_url,
+      fileQueue: [],
+      queueIndex: 0,
+    });
+  }
+
+  function closeEditor() {
+    setEditor(INITIAL_EDITOR_STATE);
+  }
+
+  function advanceQueueOrClose() {
+    setEditor((prev) => {
+      const nextIndex = prev.queueIndex + 1;
+      if (prev.fileQueue.length > 0 && nextIndex < prev.fileQueue.length) {
+        return {
+          ...prev,
+          queueIndex: nextIndex,
+        };
+      }
+      return INITIAL_EDITOR_STATE;
+    });
+  }
+
+  async function handleSaveOptimizedFromEditor(payload: OptimizedImagePayload) {
+    const uploaded = await uploadOptimizedBlobToStorage({
+      productoId,
+      blob: payload.blob,
+    });
+
+    if (!uploaded.ok) {
+      toast.error(uploaded.error);
+      throw new Error(uploaded.error);
+    }
+
+    if (editor.editingImageId) {
+      const replaced = await replaceProductImageAction({
+        productoId,
+        imagenId: editor.editingImageId,
+        storagePath: uploaded.storagePath,
+        publicUrl: uploaded.publicUrl,
+        width: payload.width,
+        height: payload.height,
+        sizeBytes: payload.blob.size,
+      });
+
+      if (!replaced.ok) {
+        toast.error(replaced.error);
+        throw new Error(replaced.error);
+      }
+
+      setImages((prev) => {
+        const next = prev.map((img) =>
+          img.id === replaced.image.id ? replaced.image : img,
+        );
+        onImagesChanged?.(next);
+        return next;
+      });
+
+      toast.success(
+        `Foto ajustada 1:1 (${formatearTamanoBytes(payload.blob.size)} WebP)`,
+      );
+      closeEditor();
+      return;
+    }
+
+    const registered = await registerProductImageAction({
+      productoId,
+      storagePath: uploaded.storagePath,
+      publicUrl: uploaded.publicUrl,
+      altText: productLabel,
+      width: payload.width,
+      height: payload.height,
+      sizeBytes: payload.blob.size,
+    });
+
+    if (!registered.ok) {
+      toast.error(registered.error);
+      throw new Error(registered.error);
+    }
+
+    setImages((prev) => {
+      const next = [...prev, registered.image].sort((a, b) => {
+        if (a.es_portada !== b.es_portada) return a.es_portada ? -1 : 1;
+        return a.orden - b.orden;
+      });
+      onImagesChanged?.(next);
+      return next;
+    });
+
+    toast.success(
+      `Foto subida 1:1 (${formatearTamanoBytes(payload.blob.size)} WebP)`,
+    );
+    advanceQueueOrClose();
+  }
+
+  async function handleAutoSearchPhoto() {
+    const searchMarca = marca?.trim() ?? "";
+    const searchNombre = nombre?.trim() ?? productLabel.trim();
+    if (!searchMarca && !searchNombre) {
+      toast.error("Completá la marca y nombre del perfume primero.");
+      return;
+    }
+
+    setIsAutoSearching(true);
+    try {
+      const res = await fetch("/api/imagenes/buscar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          marca: searchMarca,
+          nombre: searchNombre,
+        }),
+      });
+
+      const data = (await res.json()) as {
+        url?: string;
+        fuente?: string;
+        error?: string;
+      };
+
+      if (!res.ok || !data.url) {
+        toast.error(
+          data.error ?? "No se encontró una imagen automáticamente.",
+        );
+        return;
+      }
+
+      toast.success(
+        `Foto encontrada (${data.fuente ?? "Web"}). Ajustá el encuadre 1:1 para guardar.`,
+      );
+      setEditor({
+        open: true,
+        mode: "upload",
+        editingImageId: null,
+        initialImageUrl: data.url,
+        fileQueue: [],
+        queueIndex: 0,
+      });
+    } catch {
+      toast.error("Error de conexión al buscar foto automáticamente.");
+    } finally {
+      setIsAutoSearching(false);
     }
   }
 
@@ -291,6 +501,14 @@ export function ImageManager({
     toast.success("Foto eliminada");
   }
 
+  const currentQueuedFile =
+    editor.fileQueue.length > 0 ? editor.fileQueue[editor.queueIndex] ?? null : null;
+
+  const queueInfo =
+    editor.fileQueue.length > 1
+      ? { current: editor.queueIndex + 1, total: editor.fileQueue.length }
+      : null;
+
   return (
     <div className="space-y-5">
       {/* Zona de carga */}
@@ -304,7 +522,7 @@ export function ImageManager({
           e.preventDefault();
           setIsDragging(false);
           if (e.dataTransfer.files?.length) {
-            void processFiles(e.dataTransfer.files);
+            openEditorWithFiles(e.dataTransfer.files);
           }
         }}
         className={cn(
@@ -317,19 +535,19 @@ export function ImageManager({
         <input
           ref={fileInputRef}
           type="file"
-          accept="image/*"
+          accept={ACCEPT_IMAGES}
           multiple
           className="sr-only"
           id="product-image-upload"
           onChange={(e) => {
             if (e.target.files?.length) {
-              void processFiles(e.target.files);
+              openEditorWithFiles(e.target.files);
             }
           }}
         />
 
-        <div className="mx-auto flex max-w-md flex-col items-center gap-3">
-          <div className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-card border border-border text-primary shadow-xs">
+        <div className="mx-auto flex max-w-lg flex-col items-center gap-3">
+          <div className="inline-flex h-12 w-12 items-center justify-center rounded-2xl border border-border bg-card text-primary shadow-xs">
             <UploadCloud className="h-6 w-6" />
           </div>
           <div className="space-y-1">
@@ -337,85 +555,53 @@ export function ImageManager({
               Subí fotos desde la galería o cámara
             </p>
             <p className="text-xs text-muted-foreground">
-              Se comprimen automáticamente en tu dispositivo a WebP (~100-200 KB) antes de subir.
+              Arrastrá archivos, pegá con{" "}
+              <kbd className="rounded border border-border bg-card px-1.5 py-0.5 font-mono text-[10px] font-medium">
+                Ctrl+V
+              </kbd>{" "}
+              o importá desde un link. Se recortan en 1:1 (600×600) y optimizan a WebP.
             </p>
           </div>
-          <Button
-            type="button"
-            variant="default"
-            onClick={() => fileInputRef.current?.click()}
-            className="w-full sm:w-auto"
-          >
-            <ImagePlus className="h-4 w-4" />
-            Elegir fotos
-          </Button>
+          <div className="flex w-full flex-col items-center justify-center gap-2 sm:w-auto sm:flex-row sm:flex-wrap">
+            <Button
+              type="button"
+              variant="default"
+              onClick={() => fileInputRef.current?.click()}
+              className="w-full sm:w-auto"
+            >
+              <ImagePlus className="h-4 w-4" />
+              Elegir fotos
+            </Button>
+
+            <Button
+              type="button"
+              variant="outline"
+              onClick={openEditorForUrl}
+              className="w-full sm:w-auto"
+            >
+              <Link2 className="h-4 w-4" />
+              Agregar por link (URL)
+            </Button>
+
+            {(marca || nombre) && (
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={isAutoSearching}
+                onClick={() => void handleAutoSearchPhoto()}
+                className="w-full sm:w-auto"
+              >
+                {isAutoSearching ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Search className="h-4 w-4" />
+                )}
+                {isAutoSearching ? "Buscando..." : "Buscar foto automáticamente"}
+              </Button>
+            )}
+          </div>
         </div>
       </div>
-
-      {/* Progreso de subida */}
-      {queue.length > 0 && (
-        <div className="space-y-2 rounded-xl border border-border bg-card p-3.5">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Cola de optimización y subida
-            </p>
-            <button
-              type="button"
-              onClick={() =>
-                setQueue((prev) =>
-                  prev.filter((item) => item.stage !== "done" && item.stage !== "error"),
-                )
-              }
-              className="text-xs text-muted-foreground hover:text-foreground cursor-pointer"
-            >
-              Limpiar completadas
-            </button>
-          </div>
-
-          <div className="space-y-2">
-            {queue.map((item) => (
-              <div
-                key={item.id}
-                className="rounded-lg border border-border/70 bg-surface/40 p-2.5 space-y-1.5"
-              >
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="truncate font-medium text-foreground">
-                    {item.filename}
-                  </span>
-                  <span className="shrink-0 text-muted-foreground tabular-nums">
-                    {item.stage === "compressing" && "Comprimiendo WebP..."}
-                    {item.stage === "uploading" && `Subiendo (${item.sizeKb ?? "..."} KB)...`}
-                    {item.stage === "registering" && "Guardando..."}
-                    {item.stage === "done" && (
-                      <span className="inline-flex items-center gap-1 text-primary font-medium">
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                        {item.sizeKb} KB
-                      </span>
-                    )}
-                    {item.stage === "error" && (
-                      <span className="text-destructive font-medium">Error</span>
-                    )}
-                  </span>
-                </div>
-
-                <div className="h-1.5 w-full overflow-hidden rounded-full bg-border/60">
-                  <div
-                    className={cn(
-                      "h-full transition-all duration-300",
-                      item.stage === "error" ? "bg-destructive" : "bg-primary",
-                    )}
-                    style={{ width: `${item.progress}%` }}
-                  />
-                </div>
-
-                {item.error && (
-                  <p className="text-[11px] text-destructive">{item.error}</p>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
 
       {/* Galería actual */}
       {images.length === 0 ? (
@@ -426,23 +612,27 @@ export function ImageManager({
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3">
           {images.map((img, index) => {
             const isBusy = busyId === img.id;
-            const sizeKb = img.size_bytes ? Math.round(img.size_bytes / 1024) : null;
+            const sizeLabel = img.size_bytes
+              ? formatearTamanoBytes(img.size_bytes)
+              : null;
 
             return (
               <div
                 key={img.id}
                 className={cn(
                   "overflow-hidden rounded-xl border bg-card transition-all",
-                  img.es_portada ? "border-primary ring-1 ring-primary/20" : "border-border",
+                  img.es_portada
+                    ? "border-primary ring-1 ring-primary/20"
+                    : "border-border",
                 )}
               >
-                <div className="relative aspect-[4/5] w-full bg-surface">
+                <div className="relative aspect-square w-full bg-white">
                   <Image
                     src={img.public_url}
                     alt={img.alt_text ?? productLabel}
                     fill
                     sizes="(max-width: 640px) 100vw, 33vw"
-                    className="object-cover"
+                    className="object-contain"
                   />
 
                   {img.es_portada && (
@@ -462,14 +652,29 @@ export function ImageManager({
                   )}
                 </div>
 
-                <div className="space-y-2.5 p-3">
+                <div className="space-y-2.5 border-t border-border/60 p-3">
                   <div className="flex items-center justify-between text-[11px] text-muted-foreground tabular-nums">
                     <span>
-                      {sizeKb ? `${sizeKb} KB WebP` : "WebP"}
-                      {img.width && img.height ? ` · ${img.width}×${img.height}` : ""}
+                      {sizeLabel ? `${sizeLabel} WebP` : "WebP"}
+                      {img.width && img.height
+                        ? ` · ${img.width}×${img.height}`
+                        : ""}
                     </span>
                     <span>#{index + 1}</span>
                   </div>
+
+                  {/* Acción de recorte 1:1 */}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-8 w-full text-xs"
+                    disabled={isBusy}
+                    onClick={() => openEditorForExistingImage(img)}
+                  >
+                    <Crop className="h-3.5 w-3.5" />
+                    Recortar / Ajustar 1:1
+                  </Button>
 
                   <div className="flex items-center justify-between gap-1.5">
                     <div className="flex items-center gap-1">
@@ -548,6 +753,20 @@ export function ImageManager({
           })}
         </div>
       )}
+
+      {/* Modal Editor de Imagen 1:1 */}
+      <ModalEditorImagenPerfume
+        open={editor.open}
+        onClose={closeEditor}
+        productLabel={productLabel}
+        initialMode={editor.mode}
+        initialFile={currentQueuedFile}
+        initialImageUrl={editor.initialImageUrl}
+        autoLoadInitialUrl={true}
+        queueInfo={queueInfo}
+        onSkip={queueInfo ? advanceQueueOrClose : undefined}
+        onSaveOptimized={handleSaveOptimizedFromEditor}
+      />
     </div>
   );
 }
@@ -627,7 +846,7 @@ export function QueuedPhotoUploader({
       <input
         ref={inputRef}
         type="file"
-        accept="image/*"
+        accept={ACCEPT_IMAGES}
         multiple
         className="sr-only"
         disabled={disabled || isCompressing}
@@ -672,12 +891,12 @@ export function QueuedPhotoUploader({
               key={item.id}
               className="relative overflow-hidden rounded-xl border border-border bg-card"
             >
-              <div className="relative aspect-[4/5] w-full bg-surface">
+              <div className="relative aspect-square w-full bg-white">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={item.previewUrl}
                   alt={item.originalName}
-                  className="h-full w-full object-cover"
+                  className="h-full w-full object-contain"
                 />
                 {idx === 0 && (
                   <Badge className="absolute left-2 top-2 text-[10px]">

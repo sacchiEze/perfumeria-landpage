@@ -25,6 +25,16 @@ const reorderImagesSchema = z.object({
   orderedImageIds: z.array(z.string().uuid()).min(1),
 });
 
+const replaceImageSchema = z.object({
+  productoId: z.string().uuid(),
+  imagenId: z.string().uuid(),
+  storagePath: z.string().trim().min(3).max(400),
+  publicUrl: z.string().trim().url(),
+  width: z.number().int().positive().nullable().optional(),
+  height: z.number().int().positive().nullable().optional(),
+  sizeBytes: z.number().int().positive().max(524288).nullable().optional(),
+});
+
 export async function registerProductImageAction(input: {
   productoId: string;
   storagePath: string;
@@ -243,4 +253,96 @@ export async function deleteProductImageAction(input: {
 
   revalidateStorefront({ slug: product.slug });
   return { ok: true, promotedCoverId };
+}
+
+export async function replaceProductImageAction(input: {
+  productoId: string;
+  imagenId: string;
+  storagePath: string;
+  publicUrl: string;
+  width?: number | null;
+  height?: number | null;
+  sizeBytes?: number | null;
+}): Promise<{ ok: true; image: ProductImage } | { ok: false; error: string }> {
+  const { supabase } = await requireAdmin();
+
+  const parsed = replaceImageSchema.safeParse(input);
+  if (!parsed.success) {
+    if (input.storagePath) {
+      await supabase.storage.from("perfumes").remove([input.storagePath]);
+    }
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Metadatos de imagen inválidos.",
+    };
+  }
+
+  const data = parsed.data;
+
+  const { data: product } = await supabase
+    .from("productos")
+    .select("slug")
+    .eq("id", data.productoId)
+    .maybeSingle();
+
+  if (!product) {
+    await supabase.storage.from("perfumes").remove([data.storagePath]);
+    return { ok: false, error: "Perfume no encontrado." };
+  }
+
+  const { data: existing } = await supabase
+    .from("producto_imagenes")
+    .select("id, storage_path")
+    .eq("id", data.imagenId)
+    .eq("producto_id", data.productoId)
+    .maybeSingle();
+
+  if (!existing) {
+    await supabase.storage.from("perfumes").remove([data.storagePath]);
+    return { ok: false, error: "La imagen original no existe." };
+  }
+
+  const { data: updated, error: updateError } = await supabase
+    .from("producto_imagenes")
+    .update({
+      storage_path: data.storagePath,
+      public_url: data.publicUrl,
+      width: data.width ?? null,
+      height: data.height ?? null,
+      size_bytes: data.sizeBytes ?? null,
+    })
+    .eq("id", data.imagenId)
+    .eq("producto_id", data.productoId)
+    .select("*")
+    .single();
+
+  if (updateError || !updated) {
+    await supabase.storage.from("perfumes").remove([data.storagePath]);
+    return {
+      ok: false,
+      error: "No se pudo actualizar la imagen en la base de datos.",
+    };
+  }
+
+  if (existing.storage_path && existing.storage_path !== data.storagePath) {
+    await supabase.storage.from("perfumes").remove([existing.storage_path]);
+  }
+
+  revalidateStorefront({ slug: product.slug });
+
+  return {
+    ok: true,
+    image: {
+      id: updated.id,
+      producto_id: updated.producto_id,
+      storage_path: updated.storage_path,
+      public_url: updated.public_url,
+      alt_text: updated.alt_text,
+      orden: updated.orden,
+      es_portada: updated.es_portada,
+      width: updated.width,
+      height: updated.height,
+      size_bytes: updated.size_bytes,
+    },
+  };
 }
