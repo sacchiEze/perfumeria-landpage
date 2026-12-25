@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { MessageCircle, Sparkles } from "lucide-react";
+import { FlaskConical, MessageCircle, Sparkles } from "lucide-react";
 import { AvailabilityBadge } from "@/components/public/availability-badge";
 import { PriceDisplay } from "@/components/public/price-display";
 import { Badge } from "@/components/ui/badge";
@@ -141,6 +141,15 @@ export function ProductCard({
             compact
             className="shadow-xs backdrop-blur-xs"
           />
+          {product.tiene_muestra && (
+            <Badge
+              variant="gold"
+              className="px-2 py-0.5 text-[10px] font-medium shadow-xs backdrop-blur-xs"
+            >
+              <FlaskConical className="h-3 w-3 shrink-0" aria-hidden="true" />
+              <span>Muestra disponible</span>
+            </Badge>
+          )}
           {discountPct !== null && (
             <Badge
               variant="gold"

@@ -51,6 +51,7 @@ export interface PublicProduct {
   mostrar_precio_a_pedido: boolean;
   estado_disponibilidad: AvailabilityStatus;
   destacado: boolean;
+  tiene_muestra: boolean;
   orden: number;
   imagenes: ProductImage[];
 }
@@ -109,6 +110,7 @@ export const productFormSchema = z
     estado_disponibilidad: z.enum(AVAILABILITY_VALUES),
     publicado: z.boolean().default(false),
     destacado: z.boolean().default(false),
+    tiene_muestra: z.boolean().default(false),
     orden: z.coerce.number().int().min(0).max(9999).default(0),
   })
   .superRefine((data, ctx) => {

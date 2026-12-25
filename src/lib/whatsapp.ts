@@ -41,7 +41,13 @@ export function buildProductWhatsAppMessage(
 
   if (product.estado_disponibilidad === "a_pedido") {
     if (product.mostrar_precio_a_pedido && product.precio_ars !== null) {
+      if (product.tiene_muestra) {
+        return `Hola! Quiero encargar a pedido (con seña del 50%) o coordinar para probar la muestra de ${fullName} - *${formatARS(product.precio_ars)}*. ¿Qué demora estimada tiene?${linkSuffix}`;
+      }
       return `Hola! Quiero encargar a pedido (con seña del 50%) el perfume ${fullName} - *${formatARS(product.precio_ars)}*. ¿Qué demora estimada tiene?${linkSuffix}`;
+    }
+    if (product.tiene_muestra) {
+      return `Hola! Quiero consultar precio, demora para encargar a pedido y coordinar para probar la muestra de ${fullName}.${linkSuffix}`;
     }
     return `Hola! Quiero consultar precio y demora para encargar a pedido el perfume ${fullName}.${linkSuffix}`;
   }

@@ -88,6 +88,7 @@ export interface Database {
           estado_disponibilidad: AvailabilityStatusDb;
           publicado: boolean;
           destacado: boolean;
+          tiene_muestra: boolean;
           orden: number;
           created_at: string;
           updated_at: string;
@@ -109,6 +110,7 @@ export interface Database {
           estado_disponibilidad?: AvailabilityStatusDb;
           publicado?: boolean;
           destacado?: boolean;
+          tiene_muestra?: boolean;
           orden?: number;
           created_at?: string;
           updated_at?: string;
@@ -130,6 +132,7 @@ export interface Database {
           estado_disponibilidad?: AvailabilityStatusDb;
           publicado?: boolean;
           destacado?: boolean;
+          tiene_muestra?: boolean;
           orden?: number;
           created_at?: string;
           updated_at?: string;

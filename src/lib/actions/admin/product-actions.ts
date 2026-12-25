@@ -76,6 +76,7 @@ function mapToAdminProduct(
     estado_disponibilidad: row.estado_disponibilidad,
     publicado: row.publicado,
     destacado: row.destacado,
+    tiene_muestra: row.tiene_muestra,
     orden: row.orden,
     created_at: row.created_at,
     updated_at: row.updated_at,
@@ -200,6 +201,7 @@ export async function createProductAction(
       estado_disponibilidad: data.estado_disponibilidad,
       publicado: data.publicado,
       destacado: data.destacado,
+      tiene_muestra: data.tiene_muestra,
       orden: data.orden,
     })
     .select("id, slug")
@@ -268,6 +270,7 @@ export async function updateProductAction(
       estado_disponibilidad: data.estado_disponibilidad,
       publicado: data.publicado,
       destacado: data.destacado,
+      tiene_muestra: data.tiene_muestra,
       orden: data.orden,
     })
     .eq("id", id)

@@ -136,6 +136,7 @@ export function ProductForm({
   );
   const [publicado, setPublicado] = useState(product?.publicado ?? false);
   const [destacado, setDestacado] = useState(product?.destacado ?? false);
+  const [tieneMuestra, setTieneMuestra] = useState(product?.tiene_muestra ?? false);
   const [orden, setOrden] = useState<string>(
     product?.orden !== undefined ? String(product.orden) : "0",
   );
@@ -216,6 +217,7 @@ export function ProductForm({
       estado_disponibilidad: estado,
       publicado,
       destacado,
+      tiene_muestra: tieneMuestra,
       orden: Number(orden) || 0,
     };
   }
@@ -586,6 +588,18 @@ export function ProductForm({
                 </p>
               </div>
               <Switch checked={destacado} onCheckedChange={setDestacado} />
+            </label>
+
+            <label className="flex items-center justify-between gap-3 rounded-xl border border-accent/40 bg-[#FAF3E8]/55 p-3 cursor-pointer">
+              <div className="space-y-0.5">
+                <span className="text-sm font-medium text-foreground">
+                  Muestra disponible para probar
+                </span>
+                <p className="text-xs text-muted-foreground">
+                  Muestra un aviso en la tienda indicando que se puede oler personalmente.
+                </p>
+              </div>
+              <Switch checked={tieneMuestra} onCheckedChange={setTieneMuestra} />
             </label>
 
             <label

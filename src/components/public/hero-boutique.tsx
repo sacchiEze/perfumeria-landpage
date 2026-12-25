@@ -1,4 +1,4 @@
-import { ArrowDown, MessageCircle, ShieldCheck, Sparkles, Truck } from "lucide-react";
+import { ArrowDown, FlaskConical, MessageCircle, ShieldCheck, Sparkles, Truck } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { buildGeneralWhatsAppUrl } from "@/lib/whatsapp";
@@ -69,6 +69,10 @@ export function HeroBoutique({ config }: HeroBoutiqueProps) {
             <span className="inline-flex items-center gap-1.5">
               <Truck className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
               Entrega inmediata y por encargo
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <FlaskConical className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+              Muestras para probar personalmente
             </span>
           </div>
         </div>

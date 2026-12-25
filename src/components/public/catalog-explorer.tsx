@@ -3,6 +3,7 @@
 import * as React from "react";
 import {
   Check,
+  FlaskConical,
   MessageCircle,
   Search,
   SlidersHorizontal,
@@ -147,9 +148,13 @@ function FilterOptionButton({
 
 interface FilterSidebarBodyProps {
   switchId: string;
+  sampleSwitchId: string;
   onlyInStock: boolean;
   onOnlyInStockChange: (val: boolean) => void;
   inStockCount: number;
+  onlyWithSample: boolean;
+  onOnlyWithSampleChange: (val: boolean) => void;
+  sampleCount: number;
   selectedCategories: PerfumeCategory[];
   onToggleCategory: (cat: PerfumeCategory) => void;
   categoryCounts: Record<PerfumeCategory, number>;
@@ -168,9 +173,13 @@ interface FilterSidebarBodyProps {
 
 function FilterSidebarBody({
   switchId,
+  sampleSwitchId,
   onlyInStock,
   onOnlyInStockChange,
   inStockCount,
+  onlyWithSample,
+  onOnlyWithSampleChange,
+  sampleCount,
   selectedCategories,
   onToggleCategory,
   categoryCounts,
@@ -218,6 +227,35 @@ function FilterSidebarBody({
             id={switchId}
             checked={onlyInStock}
             onCheckedChange={onOnlyInStockChange}
+          />
+        </div>
+      </div>
+
+      {/* Switch destacado: Con muestra para probar */}
+      <div
+        className={cn(
+          "rounded-xl border p-3.5 transition-colors",
+          onlyWithSample
+            ? "border-accent/45 bg-[#FAF3E8]"
+            : "border-border bg-surface/65",
+        )}
+      >
+        <div className="flex items-center justify-between gap-3">
+          <div className="space-y-0.5">
+            <Label
+              htmlFor={sampleSwitchId}
+              className="cursor-pointer text-xs font-semibold normal-case tracking-normal text-foreground"
+            >
+              Con muestra para probar
+            </Label>
+            <p className="text-[11px] text-muted-foreground">
+              Para oler personalmente ({sampleCount})
+            </p>
+          </div>
+          <Switch
+            id={sampleSwitchId}
+            checked={onlyWithSample}
+            onCheckedChange={onOnlyWithSampleChange}
           />
         </div>
       </div>
@@ -331,6 +369,7 @@ export function CatalogExplorer({
 }: CatalogExplorerProps) {
   const [search, setSearch] = React.useState("");
   const [onlyInStock, setOnlyInStock] = React.useState(false);
+  const [onlyWithSample, setOnlyWithSample] = React.useState(false);
   const [selectedCategories, setSelectedCategories] = React.useState<
     PerfumeCategory[]
   >([]);
@@ -343,8 +382,11 @@ export function CatalogExplorer({
   const [mobileFiltersOpen, setMobileFiltersOpen] = React.useState(false);
 
   const desktopSwitchId = React.useId();
+  const desktopSampleSwitchId = React.useId();
   const mobileSheetSwitchId = React.useId();
+  const mobileSheetSampleSwitchId = React.useId();
   const mobileBarSwitchId = React.useId();
+  const mobileBarSampleSwitchId = React.useId();
 
   const normalizedQuery = React.useMemo(() => normalizeText(search), [search]);
 
@@ -356,10 +398,11 @@ export function CatalogExplorer({
   const baseMatches = React.useMemo(() => {
     return products.filter((p) => {
       if (onlyInStock && p.estado_disponibilidad !== "en_stock") return false;
+      if (onlyWithSample && !p.tiene_muestra) return false;
       if (!matchesSearch(p, normalizedQuery)) return false;
       return true;
     });
-  }, [products, onlyInStock, normalizedQuery]);
+  }, [products, onlyInStock, onlyWithSample, normalizedQuery]);
 
   const inStockCount = React.useMemo(
     () =>
@@ -367,6 +410,14 @@ export function CatalogExplorer({
         (p) =>
           p.estado_disponibilidad === "en_stock" &&
           matchesSearch(p, normalizedQuery),
+      ).length,
+    [products, normalizedQuery],
+  );
+
+  const sampleCount = React.useMemo(
+    () =>
+      products.filter(
+        (p) => p.tiene_muestra && matchesSearch(p, normalizedQuery),
       ).length,
     [products, normalizedQuery],
   );
@@ -501,6 +552,7 @@ export function CatalogExplorer({
 
   const activeFilterCount =
     (onlyInStock ? 1 : 0) +
+    (onlyWithSample ? 1 : 0) +
     selectedCategories.length +
     selectedGenders.length +
     selectedBrands.length;
@@ -510,6 +562,7 @@ export function CatalogExplorer({
   const clearFilters = () => {
     setSearch("");
     setOnlyInStock(false);
+    setOnlyWithSample(false);
     setSelectedCategories([]);
     setSelectedGenders([]);
     setSelectedBrands([]);
@@ -536,9 +589,26 @@ export function CatalogExplorer({
             </h2>
           </div>
           <p className="text-xs text-muted-foreground sm:text-sm">
-            Precios finales en pesos argentinos · Consultá por WhatsApp en 1 toque
+            Probá nuestras muestras personalmente antes de encargar · Consultá por WhatsApp en 1 toque
           </p>
         </div>
+
+        {sampleCount > 0 && (
+          <div className="mb-5 flex items-start gap-3 rounded-xl border border-accent/35 bg-[#FAF3E8]/80 px-4 py-3 text-xs leading-relaxed text-[#5F4624] sm:items-center sm:text-sm">
+            <FlaskConical
+              className="mt-0.5 h-4 w-4 shrink-0 text-accent sm:mt-0"
+              aria-hidden="true"
+            />
+            <p>
+              <span className="font-semibold text-foreground">
+                ¿Querés olerlos antes de encargar?
+              </span>{" "}
+              Todos los perfumes marcados con{" "}
+              <span className="font-semibold">&ldquo;Muestra disponible&rdquo;</span>{" "}
+              los tenemos en muestra para que los pruebes personalmente.
+            </p>
+          </div>
+        )}
 
         {/* Barra sticky Mobile */}
         <div className="sticky top-14 z-30 -mx-4 mb-5 space-y-2.5 border-y border-border/70 bg-background/95 px-4 py-3 backdrop-blur-md lg:hidden">
@@ -595,9 +665,13 @@ export function CatalogExplorer({
 
                 <FilterSidebarBody
                   switchId={mobileSheetSwitchId}
+                  sampleSwitchId={mobileSheetSampleSwitchId}
                   onlyInStock={onlyInStock}
                   onOnlyInStockChange={setOnlyInStock}
                   inStockCount={inStockCount}
+                  onlyWithSample={onlyWithSample}
+                  onOnlyWithSampleChange={setOnlyWithSample}
+                  sampleCount={sampleCount}
                   selectedCategories={selectedCategories}
                   onToggleCategory={(cat) =>
                     setSelectedCategories((prev) => toggleValue(prev, cat))
@@ -655,6 +729,24 @@ export function CatalogExplorer({
               <span>Solo disponibles</span>
             </label>
 
+            <label
+              htmlFor={mobileBarSampleSwitchId}
+              className={cn(
+                "inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
+                onlyWithSample
+                  ? "border-accent/45 bg-[#FAF3E8] text-[#7D5E33]"
+                  : "border-border bg-card text-foreground",
+              )}
+            >
+              <Switch
+                id={mobileBarSampleSwitchId}
+                checked={onlyWithSample}
+                onCheckedChange={setOnlyWithSample}
+                className="h-4 w-7 [&>span]:h-3 [&>span]:w-3 data-[state=checked]:[&>span]:translate-x-3"
+              />
+              <span>Con muestra para probar</span>
+            </label>
+
             {CATEGORY_VALUES.map((cat) => {
               const active = selectedCategories.includes(cat);
               return (
@@ -685,9 +777,13 @@ export function CatalogExplorer({
           <aside className="hidden lg:sticky lg:top-20 lg:block lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:pr-1">
             <FilterSidebarBody
               switchId={desktopSwitchId}
+              sampleSwitchId={desktopSampleSwitchId}
               onlyInStock={onlyInStock}
               onOnlyInStockChange={setOnlyInStock}
               inStockCount={inStockCount}
+              onlyWithSample={onlyWithSample}
+              onOnlyWithSampleChange={setOnlyWithSample}
+              sampleCount={sampleCount}
               selectedCategories={selectedCategories}
               onToggleCategory={(cat) =>
                 setSelectedCategories((prev) => toggleValue(prev, cat))
@@ -778,6 +874,17 @@ export function CatalogExplorer({
                     className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-primary/25 bg-[#EBF4F0] px-2.5 py-1 text-xs font-medium text-[#1D5B43]"
                   >
                     <span>Solo disponibles</span>
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+
+                {onlyWithSample && (
+                  <button
+                    type="button"
+                    onClick={() => setOnlyWithSample(false)}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-accent/35 bg-[#FAF3E8] px-2.5 py-1 text-xs font-medium text-[#7D5E33]"
+                  >
+                    <span>Con muestra para probar</span>
                     <X className="h-3 w-3" />
                   </button>
                 )}

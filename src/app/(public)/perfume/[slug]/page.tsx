@@ -6,6 +6,7 @@ import {
   ArrowLeft,
   ChevronRight,
   CreditCard,
+  FlaskConical,
   MapPin,
   MessageCircle,
   ShieldCheck,
@@ -270,8 +271,14 @@ async function PerfumeDetailContent({
                 {specParts.join(" · ")}
               </p>
 
-              <div className="pt-1">
+              <div className="flex flex-wrap items-center gap-2 pt-1">
                 <AvailabilityBadge status={product.estado_disponibilidad} />
+                {product.tiene_muestra && (
+                  <Badge variant="gold" className="gap-1.5">
+                    <FlaskConical className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>Muestra disponible para probar personalmente</span>
+                  </Badge>
+                )}
               </div>
             </div>
 
@@ -308,6 +315,17 @@ async function PerfumeDetailContent({
               </Button>
 
               <div className="grid gap-2 rounded-xl border border-border/70 bg-surface/55 p-3.5 text-xs text-muted-foreground sm:grid-cols-2">
+                {product.tiene_muestra && (
+                  <span className="inline-flex items-center gap-2 font-medium text-foreground sm:col-span-2">
+                    <FlaskConical
+                      className="h-4 w-4 shrink-0 text-accent"
+                      aria-hidden="true"
+                    />
+                    <span>
+                      Tenemos muestra disponible para que lo huelas personalmente antes de encargarlo
+                    </span>
+                  </span>
+                )}
                 <span className="inline-flex items-center gap-2">
                   <ShieldCheck
                     className="h-4 w-4 shrink-0 text-primary"

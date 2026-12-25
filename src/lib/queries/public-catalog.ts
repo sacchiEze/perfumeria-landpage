@@ -76,6 +76,7 @@ const DEMO_PRODUCTS: PublicProduct[] = [
     mostrar_precio_a_pedido: false,
     estado_disponibilidad: "en_stock",
     destacado: true,
+    tiene_muestra: true,
     orden: 1,
     imagenes: [
       {
@@ -127,6 +128,7 @@ const DEMO_PRODUCTS: PublicProduct[] = [
     mostrar_precio_a_pedido: false,
     estado_disponibilidad: "en_stock",
     destacado: true,
+    tiene_muestra: true,
     orden: 2,
     imagenes: [
       {
@@ -178,6 +180,7 @@ const DEMO_PRODUCTS: PublicProduct[] = [
     mostrar_precio_a_pedido: true,
     estado_disponibilidad: "a_pedido",
     destacado: true,
+    tiene_muestra: true,
     orden: 3,
     imagenes: [
       {
@@ -229,6 +232,7 @@ const DEMO_PRODUCTS: PublicProduct[] = [
     mostrar_precio_a_pedido: false,
     estado_disponibilidad: "sin_stock",
     destacado: false,
+    tiene_muestra: false,
     orden: 4,
     imagenes: [
       {
@@ -338,6 +342,7 @@ export function mapToPublicProduct(
     mostrar_precio_a_pedido: row.mostrar_precio_a_pedido,
     estado_disponibilidad: row.estado_disponibilidad,
     destacado: row.destacado,
+    tiene_muestra: row.tiene_muestra,
     orden: row.orden,
     imagenes: sortProductImages(row.imagenes ?? []),
   };
