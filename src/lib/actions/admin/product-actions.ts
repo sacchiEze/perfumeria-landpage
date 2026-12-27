@@ -317,7 +317,7 @@ export async function deleteProductAction(
 
   const storagePaths = (existing.imagenes ?? [])
     .map((img) => img.storage_path)
-    .filter((p): p is string => Boolean(p));
+    .filter((p): p is string => Boolean(p) && !p.startsWith("external/"));
 
   const { error: deleteError } = await supabase
     .from("productos")

@@ -229,7 +229,7 @@ export async function deleteProductImageAction(input: {
     return { ok: false, error: "No se pudo eliminar la imagen." };
   }
 
-  if (deleted.storage_path) {
+  if (deleted.storage_path && !deleted.storage_path.startsWith("external/")) {
     await supabase.storage.from("perfumes").remove([deleted.storage_path]);
   }
 
@@ -324,7 +324,11 @@ export async function replaceProductImageAction(input: {
     };
   }
 
-  if (existing.storage_path && existing.storage_path !== data.storagePath) {
+  if (
+    existing.storage_path &&
+    !existing.storage_path.startsWith("external/") &&
+    existing.storage_path !== data.storagePath
+  ) {
     await supabase.storage.from("perfumes").remove([existing.storage_path]);
   }
 
