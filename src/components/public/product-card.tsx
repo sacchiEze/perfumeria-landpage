@@ -59,7 +59,7 @@ export function ProductCard({
         href={detailHref}
         prefetch={true}
         aria-label={`Ver ${product.marca} ${product.nombre}`}
-        className="relative block aspect-[4/5] w-full overflow-hidden bg-surface"
+        className="relative block aspect-[4/5] w-full overflow-hidden border-b border-border/40 bg-white"
       >
         {hasMultipleImages ? (
           <>
@@ -69,29 +69,33 @@ export function ProductCard({
                 isOutOfStock && "opacity-85",
               )}
             >
-              <div className="relative h-full w-1/2 shrink-0">
-                <Image
-                  src={images[0].public_url}
-                  alt={
-                    images[0].alt_text || `${product.marca} ${product.nombre}`
-                  }
-                  fill
-                  priority={priority}
-                  sizes="(max-width: 768px) 50vw, 25vw"
-                  className="object-cover"
-                />
+              <div className="h-full w-1/2 shrink-0 px-3 pt-14 pb-6 sm:px-5 sm:pt-12 sm:pb-6">
+                <div className="relative h-full w-full">
+                  <Image
+                    src={images[0].public_url}
+                    alt={
+                      images[0].alt_text || `${product.marca} ${product.nombre}`
+                    }
+                    fill
+                    priority={priority}
+                    sizes="(max-width: 768px) 50vw, 25vw"
+                    className="object-contain"
+                  />
+                </div>
               </div>
-              <div className="relative h-full w-1/2 shrink-0">
-                <Image
-                  src={images[1].public_url}
-                  alt={
-                    images[1].alt_text ||
-                    `${product.marca} ${product.nombre} detalle`
-                  }
-                  fill
-                  sizes="(max-width: 768px) 50vw, 25vw"
-                  className="object-cover"
-                />
+              <div className="h-full w-1/2 shrink-0 px-3 pt-14 pb-6 sm:px-5 sm:pt-12 sm:pb-6">
+                <div className="relative h-full w-full">
+                  <Image
+                    src={images[1].public_url}
+                    alt={
+                      images[1].alt_text ||
+                      `${product.marca} ${product.nombre} detalle`
+                    }
+                    fill
+                    sizes="(max-width: 768px) 50vw, 25vw"
+                    className="object-contain"
+                  />
+                </div>
               </div>
             </div>
 
@@ -107,23 +111,25 @@ export function ProductCard({
         ) : images.length === 1 ? (
           <div
             className={cn(
-              "relative h-full w-full",
+              "h-full w-full px-3 pt-14 pb-3 sm:px-5 sm:pt-12 sm:pb-4",
               isOutOfStock && "opacity-85",
             )}
           >
-            <Image
-              src={images[0].public_url}
-              alt={images[0].alt_text || `${product.marca} ${product.nombre}`}
-              fill
-              priority={priority}
-              sizes="(max-width: 768px) 50vw, 25vw"
-              className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
-            />
+            <div className="relative h-full w-full">
+              <Image
+                src={images[0].public_url}
+                alt={images[0].alt_text || `${product.marca} ${product.nombre}`}
+                fill
+                priority={priority}
+                sizes="(max-width: 768px) 50vw, 25vw"
+                className="object-contain transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+              />
+            </div>
           </div>
         ) : (
           <div
             className={cn(
-              "flex h-full w-full flex-col items-center justify-center gap-2 px-4 text-center text-muted-foreground",
+              "flex h-full w-full flex-col items-center justify-center gap-2 bg-surface px-4 text-center text-muted-foreground",
               isOutOfStock && "opacity-85",
             )}
           >
@@ -135,7 +141,7 @@ export function ProductCard({
         )}
 
         {/* Badges superiores */}
-        <div className="pointer-events-none absolute top-2.5 left-2.5 right-2.5 z-10 flex flex-wrap items-start gap-1.5">
+        <div className="pointer-events-none absolute top-2 left-2 right-2 z-10 flex flex-wrap items-start gap-1">
           <AvailabilityBadge
             status={product.estado_disponibilidad}
             compact

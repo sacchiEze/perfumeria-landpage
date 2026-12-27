@@ -167,7 +167,8 @@ export default async function OpenGraphImage({
               display: "flex",
               borderRadius: "20px",
               overflow: "hidden",
-              backgroundColor: "#F3EFEA",
+              backgroundColor: "#FFFFFF",
+              padding: "16px",
               border: "1px solid #E5DFD7",
               flexShrink: 0,
             }}
@@ -179,7 +180,7 @@ export default async function OpenGraphImage({
               style={{
                 width: "100%",
                 height: "100%",
-                objectFit: "cover",
+                objectFit: "contain",
               }}
             />
           </div>

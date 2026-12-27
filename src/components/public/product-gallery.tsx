@@ -70,21 +70,25 @@ export function ProductGallery({
       <div
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
-        className="group relative aspect-[4/5] w-full overflow-hidden rounded-2xl border border-border/75 bg-surface"
+        className="group relative aspect-square w-full overflow-hidden rounded-2xl border border-border/75 bg-white sm:aspect-[4/5]"
       >
-        <Image
-          src={currentImage.public_url}
-          alt={
-            currentImage.alt_text || `${brand} ${productName} - imagen ${safeIndex + 1}`
-          }
-          fill
-          priority
-          sizes="(max-width: 1024px) 100vw, 48vw"
-          className={cn(
-            "object-cover transition-opacity duration-300",
-            isOutOfStock && "opacity-85",
-          )}
-        />
+        <div className="h-full w-full p-4 sm:p-6">
+          <div className="relative h-full w-full">
+            <Image
+              src={currentImage.public_url}
+              alt={
+                currentImage.alt_text || `${brand} ${productName} - imagen ${safeIndex + 1}`
+              }
+              fill
+              priority
+              sizes="(max-width: 1024px) 100vw, 48vw"
+              className={cn(
+                "object-contain transition-opacity duration-300",
+                isOutOfStock && "opacity-85",
+              )}
+            />
+          </div>
+        </div>
 
         {images.length > 1 && (
           <>
@@ -130,19 +134,21 @@ export function ProductGallery({
                 aria-label={`Ver imagen ${idx + 1} de ${brand} ${productName}`}
                 onClick={() => setActiveIndex(idx)}
                 className={cn(
-                  "relative aspect-[4/5] w-16 shrink-0 cursor-pointer overflow-hidden rounded-lg border bg-surface transition-all sm:w-20",
+                  "relative aspect-[4/5] w-16 shrink-0 cursor-pointer overflow-hidden rounded-lg border bg-white p-1 transition-all sm:w-20",
                   isSelected
                     ? "border-accent ring-2 ring-accent/40"
                     : "border-border/70 opacity-75 hover:opacity-100",
                 )}
               >
-                <Image
-                  src={img.public_url}
-                  alt={img.alt_text || `${brand} ${productName} miniatura ${idx + 1}`}
-                  fill
-                  sizes="80px"
-                  className="object-cover"
-                />
+                <div className="relative h-full w-full">
+                  <Image
+                    src={img.public_url}
+                    alt={img.alt_text || `${brand} ${productName} miniatura ${idx + 1}`}
+                    fill
+                    sizes="80px"
+                    className="object-contain"
+                  />
+                </div>
               </button>
             );
           })}
